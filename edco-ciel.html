@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Ciel d'Abidjan EdCo</title>
+<meta name="claude:search" content="Feu d'artifice typographique en français et en anglais, signé EdCo : on tape un mot, chaque lettre décolle de la lagune d'Abidjan et s'écrit en étincelles dans la nuit, puis le ciel répond par une surprise, une traduction ou une forme (cœur, étoile, drapeau, neige). Un compteur garde les surprises trouvées. Texte animé au clavier, jeu de vocabulaire anglais.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:#081433;color:#fff;font:16px/1.4 Ubuntu,system-ui,sans-serif}
+main{height:var(--h,100%);display:grid;grid-template-rows:minmax(0,1fr) auto}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#scene{position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#compte{position:absolute;top:12px;right:16px;margin:0;font-weight:500;text-shadow:0 1px 3px #081433}
+footer{background:#081433;padding:4px max(16px,calc(50vw - 380px)) 14px}
+#bulle{margin:0 0 10px;min-height:2.7em;display:grid;place-content:center;text-align:center;font-size:18px;line-height:1.35;color:#ffe2a6;text-wrap:balance}
+form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+input,button{min-height:50px;border:0;font:500 18px Ubuntu,system-ui,sans-serif;color:#0f2350}
+input{border-radius:10px;background:#fff;padding:0 14px;width:100%}
+input::placeholder{color:#5b678a}
+button{border-radius:10px;background:#ffc65c;padding:0 22px;cursor:pointer}
+#mots{display:flex;gap:8px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
+#mots button{flex:none;min-height:44px;padding:0 16px;border-radius:22px;background:#24407f;color:#fff;font-size:16px}
+#mots button:first-child{background:#fff;color:#0f2350}
+:focus-visible{outline:3px solid #ff8a6b;outline-offset:-3px}
+@media(max-height:480px){#mots{display:none}#bulle{min-height:1.4em;margin-bottom:6px}}
+</style></head><body>
+<main>
+<div id="scene"><h1>Ciel d'Abidjan EdCo</h1><canvas id="c" role="img" aria-label="EdCo"></canvas><p id="compte"></p></div>
+<footer><p id="bulle" aria-live="polite">Écris un mot, en français ou en anglais : le ciel te répond.</p>
+<form id="f"><input id="mot" maxlength="28" placeholder="Bravo, love, Abidjan…" aria-label="Ton mot ou ton expression" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button>Allumer</button></form>
+<div id="mots"></div></footer>
+</main>
+<script>
+{
+/* ================= Vocabulaire : à compléter librement =================
+   REPONSES : [ce qu'on tape (variantes séparées par |), réponse écrite dans le ciel, explication, effet]
+   PAIRES   : [français, anglais, effet] ; on tape l'un, le ciel répond l'autre.
+   IDEES    : [anglais, français] ; écrites quand personne ne tape.
+   Effets   : coeur, etoile, soleil, or (pluie dorée), neige, drapeau.
+   Majuscules, accents, articles et ponctuation ne comptent pas. */
+const REPONSES = [
+  ['edco|educonnect', 'Innovation for Academic Success', 'La devise EduConnect : l\'innovation au service de la réussite scolaire.', 'or'],
+  ['bravo|félicitations', 'Well done!', '« Well done! », c\'est « Bravo ! » en anglais.', 'etoile'],
+  ['well done|congratulations|congrats', 'Bravo !', '« Congratulations » veut dire « Félicitations ».', 'etoile'],
+  ['merci|merci beaucoup', 'You\'re welcome!', 'Merci se dit « Thank you ». On répond « You\'re welcome! ».', 'coeur'],
+  ['thank you|thanks|thank you very much', 'De rien !', '« Thank you » veut dire « Merci ».', 'coeur'],
+  ['bonjour|salut|coucou', 'Good morning!', '« Good morning » se dit le matin. À toute heure : « Hello ».', 'soleil'],
+  ['hello|hi|hey|good morning', 'Nice to meet you!', '« Nice to meet you » : ravi de te rencontrer.', 'soleil'],
+  ['bonsoir', 'Good evening!', '« Good evening » pour saluer le soir.', 'etoile'],
+  ['bonne nuit', 'Sweet dreams!', '« Good night, sweet dreams » : bonne nuit, fais de beaux rêves.', 'etoile'],
+  ['good night', 'Fais de beaux rêves', '« Good night » se dit au moment d\'aller dormir.', 'etoile'],
+  ['au revoir|bye|goodbye', 'See you soon!', '« See you soon » : à bientôt.', 'coeur'],
+  ['how are you|how are you?|ça va|comment ça va', 'I\'m fine, and you?', '« How are you? » : comment vas-tu ? « I\'m fine » : je vais bien.', 'soleil'],
+  ['je t\'aime', 'I love you', 'Trois mots à connaître en anglais.', 'coeur'],
+  ['i love you', 'Je t\'aime', 'Le ciel aussi t\'aime bien.', 'coeur'],
+  ['abidjan|babi', 'Pearl of the Lagoons', '« The Pearl of the Lagoons » : la perle des lagunes.', 'drapeau'],
+  ['côte d\'ivoire|ivory coast|cote divoire', 'Union Discipline Travail', 'La devise nationale. En anglais : « Unity, Discipline, Work ».', 'drapeau'],
+  ['akwaba', 'Welcome!', '« Akwaba », c\'est la bienvenue en baoulé. En anglais : « Welcome ».', 'drapeau'],
+  ['bienvenue', 'Welcome!', '« Welcome » : bienvenue.', 'drapeau'],
+  ['welcome', 'Akwaba !', '« Welcome » se dit « Akwaba » en Côte d\'Ivoire.', 'drapeau'],
+  ['on est ensemble', 'We are together!', '« We are together » : on est ensemble.', 'drapeau'],
+  ['joyeux noël|noël|noel', 'Merry Christmas!', '« Merry Christmas » : joyeux Noël.', 'neige'],
+  ['merry christmas|christmas', 'Joyeux Noël !', '« Christmas » veut dire « Noël ».', 'neige'],
+  ['bonne année|nouvel an', 'Happy New Year!', '« Happy New Year » : bonne année.', 'or'],
+  ['happy new year', 'Bonne année !', '« Year » veut dire « année ».', 'or'],
+  ['joyeux anniversaire|anniversaire|bon anniversaire', 'Happy birthday!', '« Birthday » : le jour de la naissance.', 'or'],
+  ['happy birthday|birthday', 'Joyeux anniversaire !', 'Fais un vœu : « Make a wish! »', 'or'],
+  ['courage|bon courage', 'You can do it!', '« You can do it » : tu peux y arriver.', 'etoile'],
+  ['never give up', 'N\'abandonne jamais', '« To give up » veut dire « abandonner ».', 'etoile'],
+  ['n\'abandonne jamais|jamais abandonner', 'Never give up!', '« Never » : jamais. « Give up » : abandonner.', 'etoile'],
+  ['bonne chance', 'Good luck!', '« Good luck » : bonne chance.', 'or'],
+  ['good luck', 'Bonne chance !', '« Luck » veut dire « chance ».', 'or'],
+  ['bac|le bac|bepc|examen|exam', 'You will pass!', '« To pass an exam » : réussir un examen. Faux ami !', 'or'],
+  ['fatigué|je suis fatigué|je suis fatiguée|tired', 'Take a break', '« Take a break » : fais une pause.', 'neige'],
+  ['triste|sad', 'Tomorrow is a new day', '« Tomorrow is a new day » : demain est un autre jour.', 'soleil'],
+  ['i am happy|happy|heureux|heureuse|content', 'Keep smiling!', '« Happy » : heureux. « Keep smiling » : garde le sourire.', 'soleil'],
+  ['feu d\'artifice|feux d\'artifice|artifice', 'Fireworks!', '« Fire », le feu, et « works » : « fireworks ».', 'or'],
+  ['fireworks|firework', 'Feu d\'artifice !', 'Tu es en train d\'en regarder un.', 'or'],
+];
+const PAIRES = [
+  ['amour', 'love', 'coeur'], ['cœur', 'heart', 'coeur'], ['mère|maman', 'mother|mum|mom', 'coeur'], ['père|papa', 'father|dad', 'coeur'],
+  ['famille', 'family', 'coeur'], ['ami|amie', 'friend', 'coeur'], ['frère', 'brother', 'coeur'], ['sœur', 'sister', 'coeur'],
+  ['étoile', 'star', 'etoile'], ['rêve|rêver', 'dream', 'etoile'], ['nuit', 'night', 'etoile'], ['lune', 'moon', 'etoile'], ['ciel', 'sky', 'etoile'],
+  ['soleil', 'sun', 'soleil'], ['jour', 'day', 'soleil'], ['matin', 'morning', 'soleil'], ['lumière', 'light', 'soleil'], ['sourire', 'smile', 'soleil'],
+  ['neige', 'snow', 'neige'], ['pluie', 'rain', 'neige'], ['paix', 'peace', 'neige'], ['eau', 'water', 'neige'], ['mer', 'sea', 'neige'],
+  ['argent', 'money', 'or'], ['réussite|succès', 'success', 'or'], ['école', 'school', 'etoile'], ['livre', 'book', 'etoile'], ['élève', 'student|pupil', 'etoile'],
+  ['professeur|prof|enseignant', 'teacher', 'etoile'], ['savoir|connaissance', 'knowledge', 'or'], ['apprendre', 'learn', 'etoile'], ['travail', 'work', 'or'],
+  ['avenir|futur', 'future', 'etoile'], ['espoir', 'hope', 'soleil'], ['liberté', 'freedom', 'drapeau'], ['force', 'strength', 'or'], ['vie', 'life', 'coeur'], ['monde', 'world', 'soleil'],
+  ['ville', 'city', 'drapeau'], ['maison', 'house', 'coeur'], ['musique', 'music', 'or'], ['danse|danser', 'dance', 'or'], ['fête', 'party', 'or'], ['joie', 'joy', 'soleil'],
+  ['chien', 'dog', 'coeur'], ['chat', 'cat', 'coeur'], ['éléphant', 'elephant', 'drapeau'], ['oiseau', 'bird', 'soleil'], ['fleur', 'flower', 'coeur'], ['arbre', 'tree', 'soleil'],
+];
+const IDEES = [['Dream big', 'Rêve en grand'], ['Keep going', 'Continue, tu avances'], ['Learn every day', 'Apprends chaque jour'], ['Be curious', 'Sois curieux, sois curieuse'],
+  ['Read more', 'Lis davantage'], ['Believe in yourself', 'Crois en toi'], ['Practice makes perfect', 'C\'est en forgeant qu\'on devient forgeron'], ['Aim high', 'Vise haut'], ['Shine', 'Brille'], ['Together', 'Ensemble']];
+const INCONNU = [['Nice word!', 'Joli mot !'], ['Good try!', 'Bel essai !'], ['I like it!', 'Ça me plaît !'], ['Wonderful!', 'Merveilleux !'], ['Tell me more!', 'Dis-m\'en plus !']];
+
+const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
+const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
+const borne = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const DRAPEAU = ['#ff9a3d', '#ffffff', '#4fd08a'];
+const REPOS = 'EdCo';
+let W = 1, H = 1, now = 0, texte = '', lettres = [], teintes = null, qualite = 2;
+
+/* ---------- Mise en page du texte : la plus grande taille qui tient, avec retours à la ligne ---------- */
+function disposer(t, police, bx, by, bw, bh, max) {
+  g.font = '100px ' + police;
+  const larg = s => g.measureText(s).width / 100;
+  let lignes, s = max;
+  for (;; s *= .93) {
+    lignes = ['']; let ok = true;
+    for (const m of t.split(' ')) {
+      const l = lignes.at(-1), essai = l ? l + ' ' + m : m;
+      if (larg(essai) * s <= bw || !l) lignes[lignes.length - 1] = essai; else lignes.push(m);
+      if (larg(m) * s > bw) ok = false;
+    }
+    if ((ok && lignes.length * s * 1.12 <= bh) || s < 14) break;
+  }
+  const out = []; let i = 0;
+  lignes.forEach((l, k) => {
+    let x = bx - larg(l) * s / 2;
+    const y = by + (k - (lignes.length - 1) / 2) * s * 1.12;
+    for (const ch of l) { const w = larg(ch) * s; out.push({ch, i, x: x + w / 2, y, s}); x += w; i++; }
+    i++;
+  });
+  return out;
+}
+
+/* Garde les lettres déjà là, fait entrer les nouvelles, sortir les autres. */
+function montrer(t) {
+  const seule = Math.abs(t.length - texte.length) < 2 && lettres.length; // frappe au clavier : pas d'attente
+  texte = t;
+  const cible = t ? disposer(t, ...ciel.cadre()) : [], neuf = [];
+  for (const c of cible) {
+    const v = lettres.find(l => l.i === c.i && l.ch === c.ch);
+    if (v) { v.tx = c.x; v.ty = c.y; v.ts = c.s; neuf.push(v); }
+    else { const l = {...c, tx: c.x, ty: c.y, ts: c.s, ne: now, rang: neuf.length}; neuf.push(l); ciel.entre(l, seule); }
+  }
+  lettres.filter(l => !neuf.includes(l)).forEach(l => ciel.sort(l));
+  lettres = neuf;
+  cv.setAttribute('aria-label', t);
+}
+
+/* ================= 1. CIEL ================= */
+const ciel = (() => {
+  const fx = document.createElement('canvas'), fg = fx.getContext('2d'), fond = document.createElement('canvas');
+  const glyphes = {};
+  const TEINTES = ['#ffd27a', '#fff3d6', '#8fc7ff', '#ff8a6b', '#ffb347'];
+  let et = [], fusees = [], eau = 0, file = [], averse = 0;
+  function points(ch) {
+    if (glyphes[ch]) return glyphes[ch];
+    const o = document.createElement('canvas'); o.width = o.height = 96;
+    const q = o.getContext('2d', {willReadFrequently: true});
+    q.font = '700 64px Ubuntu,sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(ch, 48, 48);
+    const d = q.getImageData(0, 0, 96, 96).data, p = [];
+    for (let y = 0; y < 96; y += 3) for (let x = 0; x < 96; x += 3) if (d[(y * 96 + x) * 4 + 3] > 120) p.push([(x - 48) / 64, (y - 48) / 64]);
+    return glyphes[ch] = p;
+  }
+  const etincelle = (x, y, vx, vy, vie, c, gr = 60) => { if (et.length < 2600) et.push({x, y, vx, vy, v: vie, d: vie, c, gr}); };
+  function bouquet(x, y, n, f, c, genre) {
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU + rnd(-.05, .05), r = genre === 'anneau' ? f : f * Math.sqrt(Math.random());
+      etincelle(x, y, Math.cos(a) * r, Math.sin(a) * r, genre === 'saule' ? rnd(1.6, 2.6) : rnd(.8, 1.5), c, genre === 'saule' ? 75 : 45);
+    }
+  }
+  // Chaque étincelle part vers un point de la forme : le dessin s'ouvre en vol.
+  const FORMES = {
+    coeur: a => [Math.sin(a) ** 3, -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 16],
+    etoile: a => { const q = a / TAU * 10, i = Math.floor(q), f = q - i, P = j => [Math.cos(j * TAU / 10 - TAU / 4) * (j % 2 ? .42 : 1), Math.sin(j * TAU / 10 - TAU / 4) * (j % 2 ? .42 : 1)], u = P(i), v = P(i + 1); return [u[0] + (v[0] - u[0]) * f, u[1] + (v[1] - u[1]) * f]; },
+    soleil: a => { const q = Math.cos(a * 12) > 0 ? 1 : .55; return [Math.cos(a) * q, Math.sin(a) * q]; }
+  };
+  function forme(x, y, f, c, F) { for (let i = 0; i < 150; i++) { const [a, b] = F(i / 150 * TAU), v = f * rnd(.96, 1.03); etincelle(x, y, a * v, b * v, rnd(1.5, 2.1), c, 14); } }
+  function decor() {
+    fond.width = cv.width; fond.height = cv.height;
+    const q = fond.getContext('2d'), k = cv.width / W; q.scale(k, k);
+    let d = q.createLinearGradient(0, 0, 0, eau);
+    d.addColorStop(0, '#081433'); d.addColorStop(.55, '#17357a'); d.addColorStop(.86, '#7c4a86'); d.addColorStop(1, '#f0885a');
+    q.fillStyle = d; q.fillRect(0, 0, W, eau);
+    q.fillStyle = '#fff'; for (let i = 0; i < W / 9; i++) { q.globalAlpha = rnd(.15, .7); q.fillRect(rnd(0, W), rnd(0, eau * .6), 1.4, 1.4); } q.globalAlpha = 1;
+    const u = Math.min(eau * .3, 170), tour = (x, w, h, c) => {
+      q.fillStyle = c; q.fillRect(x, eau - h, w, h);
+      q.fillStyle = '#ffd27a'; for (let yy = eau - h + 7; yy < eau - 6; yy += 9) for (let xx = x + 5; xx < x + w - 5; xx += 8) if (Math.random() < .3) q.fillRect(xx, yy, 3, 4);
+    };
+    for (let x = -10; x < W;) { const w = rnd(22, 46); q.fillStyle = '#51397a'; q.fillRect(x, eau - u * rnd(.25, .6), w, u); x += w * .9; }
+    const c = W * .5, E = Math.min(W / 390, 1.5);
+    for (const [x, w, h] of [[-178, 30, .62], [-142, 26, .95], [-112, 34, .74], [62, 28, 1.05], [94, 24, .82], [122, 36, .66], [162, 28, .5]]) tour(c + x * E, w * E, u * h, '#1a1f4d');
+    // La Pyramide du Plateau
+    q.fillStyle = '#10163c'; q.beginPath(); q.moveTo(c - 72 * E, eau); q.lineTo(c - 22 * E, eau - u * .8); q.lineTo(c + 6 * E, eau - u * .8); q.lineTo(c + 56 * E, eau); q.fill();
+    q.strokeStyle = '#ffd27a'; q.lineWidth = 1.5;
+    for (let i = 1; i < 8; i++) { const t = i / 8, y = eau - u * .8 * (1 - t); q.setLineDash([rnd(5, 12), rnd(4, 9)]); q.beginPath(); q.moveTo(c - (22 + 50 * t) * E + 5, y); q.lineTo(c + (6 + 50 * t) * E - 5, y); q.stroke(); }
+    q.setLineDash([]);
+    // Pont à haubans
+    const px = W > 700 ? W * .84 : W * .9; q.strokeStyle = '#ffe7b8'; q.lineWidth = 1;
+    for (let i = 1; i < 9; i++) for (const s of [-1, 1]) { q.globalAlpha = .55; q.beginPath(); q.moveTo(px, eau - u * (1.12 - i * .03)); q.lineTo(px + s * i * 11 * E, eau - 9); q.stroke(); }
+    q.globalAlpha = 1; q.fillStyle = '#10163c'; q.fillRect(px - 3, eau - u * 1.2, 6, u * 1.2); q.fillRect(px - 120 * E, eau - 10, W, 5);
+    d = q.createLinearGradient(0, eau, 0, H); d.addColorStop(0, '#b8605f'); d.addColorStop(.25, '#3c3473'); d.addColorStop(1, '#081433');
+    q.fillStyle = d; q.fillRect(0, eau, W, H - eau);
+  }
+  return {
+    cadre: () => ['Ubuntu,sans-serif', W / 2, H * .36, Math.min(W - 40, 940), H * .46, Math.min(W * .3, H * .32, 230)],
+    taille() { eau = H * .8; fx.width = cv.width; fx.height = cv.height; decor(); },
+    entre(l, seule) {
+      const src = points(l.ch), pas = Math.max(1, src.length / (texte.length > 20 ? 65 : texte.length > 12 ? 100 : 180));
+      l.c = teintes ? teintes[l.i * 3 / texte.length | 0] : texte === REPOS && l.i > 1 ? '#ffc65c' : texte === REPOS ? '#fff3d6' : TEINTES[l.i % TEINTES.length];
+      l.p = []; for (let i = 0; i < src.length; i += pas) { const [ox, oy] = src[i | 0]; l.p.push({ox, oy, x: l.x + ox * l.s, y: l.y + oy * l.s, vx: 0, vy: 0, f: rnd(0, TAU)}); }
+      l.vif = calme;
+      if (!calme) fusees.push({l, x0: l.x + rnd(-50, 50), t: -(seule ? 0 : l.rang * .06), d: .5});
+    },
+    sort(l) { fusees = fusees.filter(f => f.l !== l); if (l.vif && !calme) for (const p of l.p) if (Math.random() < .5) etincelle(p.x, p.y, rnd(-30, 30), rnd(-30, 20), rnd(.5, 1.1), l.c, 120); },
+    boum() {
+      if (calme) return;
+      for (const l of lettres) for (const p of l.p) { const a = Math.atan2(p.y - H * .36, p.x - W / 2) + rnd(-.5, .5), f = rnd(150, 620); p.vx += Math.cos(a) * f; p.vy += Math.sin(a) * f; }
+      for (let i = 0; i < 9; i++) file.push({t: now + i * .2, x: rnd(.08, .92) * W, y: rnd(.08, .55) * eau, g: pick(['anneau', 'saule', 'pivoine'])});
+    },
+    effet(e) {
+      if (calme || !e) return;
+      const C = {coeur: ['#ff6f8f', '#ffa3b5'], etoile: ['#ffd27a', '#8fc7ff'], soleil: ['#ffb347', '#ffe08a']}[e];
+      if (C) for (const [i, x, y] of [[0, .2, .2], [1, .8, .26], [2, .5, .14], [3, .32, .62], [4, .7, .6]]) file.push({t: now + i * .3, x: W * x, y: eau * y, g: e, c: C[i % 2]});
+      if (e === 'drapeau') for (let i = 0; i < 6; i++) file.push({t: now + i * .22, x: W * [.18, .5, .82][i % 3], y: eau * (i < 3 ? .22 : .58), g: i < 3 ? 'pivoine' : 'saule', c: DRAPEAU[i % 3], n: 130});
+      if (e === 'or') for (let i = 0; i < 7; i++) file.push({t: now + i * .2, x: W * (.08 + i * .14), y: eau * rnd(.08, .3), g: 'saule', c: i % 2 ? '#ffd27a' : '#ffb347', n: 120});
+      if (e === 'neige') averse = now + 1.8;
+    },
+    dessine(dt) {
+      const k = cv.width / W;
+      fg.setTransform(k, 0, 0, k, 0, 0);
+      fg.globalCompositeOperation = 'destination-out'; fg.fillStyle = `rgba(0,0,0,${1 - Math.exp(-dt * 11)})`; fg.fillRect(0, 0, W, H);
+      fg.globalCompositeOperation = 'lighter';
+      file = file.filter(b => b.t > now || (FORMES[b.g] ? forme(b.x, b.y, Math.min(W, H) * .5, b.c, FORMES[b.g]) : bouquet(b.x, b.y, b.n || 110, b.f || Math.min(W, H) * .42, b.c || pick(TEINTES), b.g), false));
+      fusees = fusees.filter(f => {
+        f.t += dt; const p = f.t / f.d; if (p < 0) return true;
+        const e = 1 - (1 - borne(p)) ** 2, x = f.x0 + (f.l.x - f.x0) * e, y = eau + (f.l.y - eau) * e;
+        if (p < 1) { fg.fillStyle = '#ffe9bd'; fg.fillRect(x - 2, y - 2, 4, 5); etincelle(x, y, rnd(-14, 14), rnd(20, 70), .4, '#ffb347'); return true; }
+        f.l.vif = true;
+        for (const q of f.l.p) { const a = rnd(0, TAU), r = rnd(80, 420); q.x = f.l.x; q.y = f.l.y; q.vx = Math.cos(a) * r; q.vy = Math.sin(a) * r; }
+        bouquet(f.l.x, f.l.y, 46, f.l.s * 1.5 + 60, f.l.c); return false;
+      });
+      if (averse > now) for (let i = 0; i < 5; i++) etincelle(rnd(0, W), rnd(-10, eau * .3), rnd(-12, 12), rnd(30, 80), rnd(2, 3.4), pick(['#ffffff', '#cfe6ff']), 90);
+      et = et.filter(p => (p.v -= dt) > 0);
+      for (const p of et) {
+        const fr = Math.exp(-dt * 1.7); p.vx *= fr; p.vy = p.vy * fr + p.gr * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.y > eau) { p.v = 0; continue; }
+        fg.globalAlpha = Math.min(1, p.v / p.d * 1.6); fg.fillStyle = p.c; fg.fillRect(p.x - 1.2, p.y - 1.2, 2.4, 2.4);
+      }
+      fg.globalAlpha = 1;
+      for (const l of lettres) if (l.vif) {
+        const t = Math.max(1.6, l.s * .027); fg.fillStyle = l.c;
+        for (const p of l.p) {
+          const X = l.x + p.ox * l.s, Y = l.y + p.oy * l.s;
+          if (calme) { p.x = X; p.y = Y; } else {
+            const fr = Math.exp(-dt * 6.5); p.vx = (p.vx + (X - p.x) * 60 * dt) * fr; p.vy = (p.vy + (Y - p.y) * 60 * dt) * fr; p.x += p.vx * dt; p.y += p.vy * dt;
+          }
+          fg.globalAlpha = calme ? .25 : .1 + .22 * Math.abs(Math.sin(now * 2.2 + p.f)); fg.beginPath(); fg.arc(p.x, p.y, t * .62, 0, TAU); fg.fill();
+        }
+      }
+      fg.globalAlpha = 1;
+      g.drawImage(fond, 0, 0, W, H);
+      // Reflet : bandes retournées, décalées par la houle
+      const bandes = 22, hb = (H - eau) / bandes; g.globalAlpha = .55;
+      for (let i = 0; i < bandes; i++) { const sy = eau - (i + 1) / bandes * eau * .98, sh = eau / bandes; g.drawImage(fx, 0, Math.max(0, sy * k), fx.width, sh * k, Math.sin(now * 2 + i * .9) * (1 + i * .35), eau + i * hb, W, hb + .5); }
+      g.globalAlpha = 1; g.drawImage(fx, 0, 0, W, H);
+    }
+  };
+})();
+
+/* ---------- Dictionnaire ---------- */
+const simple = s => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’]/g, "'")
+  .replace(/[!?.,;:«»"]/g, '').trim().replace(/\s+/g, ' ').replace(/^(l'|(le|la|les|un|une|the|a|an|to) )/, '');
+const grand = s => s[0].toUpperCase() + s.slice(1), dico = new Map(), cles = [];
+const ajoute = (mots, r) => { r.n = cles.length; cles.push(mots.split('|')[0]); for (const m of mots.split('|')) if (!dico.has(simple(m))) dico.set(simple(m), r); };
+for (const [m, r, s, e] of REPONSES) ajoute(m, {r, s, e});
+for (const [f, a, e] of PAIRES) { const F = f.split('|')[0], A = a.split('|')[0]; ajoute(f, {r: grand(A), s: `${grand(F)} se dit « ${A} » en anglais.`, e}); ajoute(a, {r: grand(F), s: `« ${grand(A)} » veut dire « ${F} ».`, e}); }
+let trouves = new Set();
+try { trouves = new Set(JSON.parse(localStorage.getItem('ciel-surprises') || '[]').filter(k => dico.has(k))); } catch {}
+const numeros = () => new Set([...trouves].map(k => dico.get(k).n));
+const compte = () => { $('compte').textContent = `${numeros().size} / ${cles.length} surprises`; };
+
+/* ---------- Moteur ---------- */
+let suite = [], idee = Math.random() * IDEES.length | 0, pause;
+const dans = (s, f) => suite.push({t: now + s, f});
+const dire = t => { $('bulle').textContent = t; };
+function taille() {
+  const r = $('scene').getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, qualite);
+  if (!r.width || !r.height) return;
+  W = r.width; H = r.height; cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+  ciel.taille(); if (texte) montrer(texte);
+  for (const l of lettres) { l.x = l.tx; l.y = l.ty; l.s = l.ts; }
+}
+// Sans personne au clavier : EdCo, puis une idée en anglais, et ainsi de suite.
+function repos(attente) {
+  dans(attente, () => { teintes = null; montrer(REPOS); ciel.boum(); dans(5, () => { const [a, f] = IDEES[idee++ % IDEES.length]; montrer(a); dire(`« ${a} » : ${f}`); repos(7); }); });
+}
+function lancer(mot, garde) {
+  mot = mot.trim().replace(/\s+/g, ' '); if (!mot) mot = REPOS;
+  clearTimeout(pause); suite = []; teintes = null;
+  if (!garde) $('mot').value = '';
+  const c = simple(mot), r = dico.get(c), vu = mot === texte ? .1 : 1 + mot.length * .06;
+  montrer(mot);
+  let rep = r;
+  if (r) { trouves.add(c); try { localStorage.setItem('ciel-surprises', JSON.stringify([...trouves])); } catch {} }
+  else { const [a, f] = pick(INCONNU); rep = {r: a, s: `« ${a} » : ${f} Ce mot n'a pas encore de surprise.`}; }
+  dans(vu, () => ciel.boum());
+  dans(vu + 1.5, () => { if (rep.e === 'drapeau') teintes = DRAPEAU; montrer(rep.r); dire(rep.s); compte(); ciel.effet(rep.e); });
+  dans(vu + 3.6, () => ciel.effet(rep.e));
+  repos(vu + 9);
+}
+let avant = performance.now(), lent = 0;
+function boucle(t) {
+  const brut = (t - avant) / 1000, dt = Math.min(.04, brut); avant = t; now += dt;
+  // Téléphone modeste : on baisse la finesse plutôt que la fluidité.
+  lent = brut > .028 && brut < .2 ? lent + 1 : Math.max(0, lent - 1);
+  if (lent > 45 && qualite > 1) { qualite = 1; lent = 0; taille(); }
+  const prets = suite.filter(s => s.t <= now); suite = suite.filter(s => s.t > now); prets.forEach(s => s.f());
+  const f = calme ? 1 : 1 - Math.exp(-dt * 12);
+  for (const l of lettres) { l.x += (l.tx - l.x) * f; l.y += (l.ty - l.y) * f; l.s += (l.ts - l.s) * f; }
+  const k = cv.width / W; g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = 1; ciel.dessine(dt);
+  requestAnimationFrame(boucle);
+}
+$('mots').innerHTML = ['Surprends-moi', 'Bravo', 'Love', 'Abidjan', 'Good morning', 'Merci', 'Star', 'Bonne année', 'Never give up'].map(m => `<button type="button">${m}</button>`).join('');
+$('mots').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b !== $('mots').firstChild) return lancer(b.textContent);
+  const n = numeros(), reste = cles.filter((_, i) => !n.has(i)); lancer(grand(pick(reste.length ? reste : cles)));
+};
+$('mot').oninput = e => {
+  clearTimeout(pause); suite = []; teintes = null;
+  const v = e.target.value.trim().replace(/\s+/g, ' ');
+  montrer(v || REPOS);
+  if (!v) return repos(8);
+  // Un mot connu, puis une petite pause : la surprise part toute seule.
+  if (dico.has(simple(v))) pause = setTimeout(() => { lancer(v, true); $('mot').select(); }, 1300);
+  else repos(25);
+};
+$('f').onsubmit = e => { e.preventDefault(); lancer($('mot').value); };
+// Le clavier du téléphone réduit la zone visible.
+const vv = window.visualViewport;
+if (vv) { const f = () => { document.documentElement.style.setProperty('--h', vv.height + 'px'); scrollTo(0, 0); }; vv.addEventListener('resize', f); f(); }
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({v: $('mot').value}));
+const demarre = d => {
+  if (d?.v) $('mot').value = d.v;
+  compte(); texte = d?.v?.trim() || REPOS;
+  const ro = new ResizeObserver(taille); ro.observe($('scene'));
+  repos(d?.v ? 25 : 2.2); requestAnimationFrame(boucle);
+};
+Promise.race([document.fonts.load('700 64px Ubuntu'), new Promise(r => setTimeout(r, 2500))])
+  .catch(() => {}).then(() => hot?.ready ? hot.ready(demarre) : demarre(hot?.data));
+}
+</script></body></html>
