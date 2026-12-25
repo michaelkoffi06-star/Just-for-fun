@@ -1,7 +1,13 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <title>Ciel d'Abidjan EdCo</title>
-<meta name="claude:search" content="Feu d'artifice typographique en français et en anglais, signé EdCo : on tape un mot, chaque lettre décolle de la lagune d'Abidjan et s'écrit en étincelles dans la nuit, puis le ciel répond par une surprise, une traduction ou une forme (cœur, étoile, drapeau, neige). Chaque effet a sa mélodie, avec un bouton pour couper le son. Un compteur garde les surprises trouvées. Texte animé au clavier, jeu de vocabulaire anglais.">
+<meta name="claude:search" content="Feu d'artifice typographique en français et en anglais, signé EdCo : on tape un mot, chaque lettre décolle de la lagune et s'écrit en étincelles au-dessus d'une ville de nuit photographiée du ciel, puis le ciel répond par une surprise, une traduction ou une forme (cœur, étoile, drapeau, neige). Chaque effet a sa mélodie, avec un bouton pour couper le son. Un compteur garde les surprises trouvées. Texte animé au clavier, jeu de vocabulaire anglais.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Ciel d'Abidjan EdCo">
+<meta property="og:description" content="Écris un mot, en français ou en anglais : le ciel te répond en feu d'artifice.">
+<meta property="og:url" content="https://michaelkoffi06-star.github.io/Just-for-fun/edco-ciel.html">
+<meta property="og:image" content="https://michaelkoffi06-star.github.io/Just-for-fun/apercu.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap">
 <style>
@@ -236,31 +242,27 @@ const ciel = (() => {
     soleil: a => { const q = Math.cos(a * 12) > 0 ? 1 : .55; return [Math.cos(a) * q, Math.sin(a) * q]; }
   };
   function forme(x, y, f, c, F) { for (let i = 0; i < 150; i++) { const [a, b] = F(i / 150 * TAU), v = f * rnd(.96, 1.03); etincelle(x, y, a * v, b * v, rnd(1.5, 2.1), c, 14); } }
+  const ville = new Image(); let reflet; ville.onload = () => eau && decor(); ville.src = 'ville.jpg';
   function decor() {
     fond.width = cv.width; fond.height = cv.height;
     const q = fond.getContext('2d'), k = cv.width / W; q.scale(k, k);
     let d = q.createLinearGradient(0, 0, 0, eau);
-    d.addColorStop(0, '#081433'); d.addColorStop(.55, '#17357a'); d.addColorStop(.86, '#7c4a86'); d.addColorStop(1, '#f0885a');
+    d.addColorStop(0, '#081433'); d.addColorStop(.35, '#17357a'); d.addColorStop(.7, '#4b3a7c'); d.addColorStop(1, '#7c4a86');
     q.fillStyle = d; q.fillRect(0, 0, W, eau);
     q.fillStyle = '#fff'; for (let i = 0; i < W / 9; i++) { q.globalAlpha = rnd(.15, .7); q.fillRect(rnd(0, W), rnd(0, eau * .6), 1.4, 1.4); } q.globalAlpha = 1;
-    const u = Math.min(eau * .3, 170), tour = (x, w, h, c) => {
-      q.fillStyle = c; q.fillRect(x, eau - h, w, h);
-      q.fillStyle = '#ffd27a'; for (let yy = eau - h + 7; yy < eau - 6; yy += 9) for (let xx = x + 5; xx < x + w - 5; xx += 8) if (Math.random() < .3) q.fillRect(xx, yy, 3, 4);
-    };
-    for (let x = -10; x < W;) { const w = rnd(22, 46); q.fillStyle = '#51397a'; q.fillRect(x, eau - u * rnd(.25, .6), w, u); x += w * .9; }
-    const c = W * .5, E = Math.min(W / 390, 1.5);
-    for (const [x, w, h] of [[-178, 30, .62], [-142, 26, .95], [-112, 34, .74], [62, 28, 1.05], [94, 24, .82], [122, 36, .66], [162, 28, .5]]) tour(c + x * E, w * E, u * h, '#1a1f4d');
-    // La Pyramide du Plateau
-    q.fillStyle = '#10163c'; q.beginPath(); q.moveTo(c - 72 * E, eau); q.lineTo(c - 22 * E, eau - u * .8); q.lineTo(c + 6 * E, eau - u * .8); q.lineTo(c + 56 * E, eau); q.fill();
-    q.strokeStyle = '#ffd27a'; q.lineWidth = 1.5;
-    for (let i = 1; i < 8; i++) { const t = i / 8, y = eau - u * .8 * (1 - t); q.setLineDash([rnd(5, 12), rnd(4, 9)]); q.beginPath(); q.moveTo(c - (22 + 50 * t) * E + 5, y); q.lineTo(c + (6 + 50 * t) * E - 5, y); q.stroke(); }
-    q.setLineDash([]);
-    // Pont à haubans
-    const px = W > 700 ? W * .84 : W * .9; q.strokeStyle = '#ffe7b8'; q.lineWidth = 1;
-    for (let i = 1; i < 9; i++) for (const s of [-1, 1]) { q.globalAlpha = .55; q.beginPath(); q.moveTo(px, eau - u * (1.12 - i * .03)); q.lineTo(px + s * i * 11 * E, eau - 9); q.stroke(); }
-    q.globalAlpha = 1; q.fillStyle = '#10163c'; q.fillRect(px - 3, eau - u * 1.2, 6, u * 1.2); q.fillRect(px - 120 * E, eau - 10, W, 5);
-    d = q.createLinearGradient(0, eau, 0, H); d.addColorStop(0, '#b8605f'); d.addColorStop(.25, '#3c3473'); d.addColorStop(1, '#081433');
+    // La ville : la photo monte de la rive et se fond dans la nuit
+    const vh = eau * .74, haut = eau - vh;
+    if (ville.naturalWidth) {
+      const v = document.createElement('canvas'); v.width = fond.width; v.height = Math.round(vh * k);
+      const p = v.getContext('2d'), e = Math.max(v.width / ville.naturalWidth, v.height / ville.naturalHeight), lw = v.width / e, lh = v.height / e;
+      p.drawImage(ville, (ville.naturalWidth - lw) / 2, Math.min(ville.naturalHeight - lh, ville.naturalHeight * (W > H ? .3 : .06)), lw, lh, 0, 0, v.width, v.height);
+      p.globalCompositeOperation = 'destination-in'; const m = p.createLinearGradient(0, 0, 0, v.height); m.addColorStop(0, 'rgba(0,0,0,0)'); m.addColorStop(.4, 'rgba(0,0,0,.5)'); m.addColorStop(.7, 'rgba(0,0,0,.95)'); m.addColorStop(1, '#000');
+      p.fillStyle = m; p.fillRect(0, 0, v.width, v.height);
+      q.drawImage(v, 0, haut, W, vh); reflet = v;
+    }
+    d = q.createLinearGradient(0, eau, 0, H); d.addColorStop(0, '#4a3d78'); d.addColorStop(.3, '#26306b'); d.addColorStop(1, '#081433');
     q.fillStyle = d; q.fillRect(0, eau, W, H - eau);
+    if (reflet) { q.save(); q.globalAlpha = .4; q.translate(0, eau); q.scale(1, -(H - eau) / vh); q.drawImage(reflet, 0, -vh, W, vh); q.restore(); q.fillStyle = '#ffb27a'; q.globalAlpha = .5; q.fillRect(0, eau - 1, W, 1.5); q.globalAlpha = 1; }
   }
   return {
     cadre: () => ['Ubuntu,sans-serif', W / 2, H * .36, Math.min(W - 40, 940), H * .46, Math.min(W * .3, H * .32, 230)],
