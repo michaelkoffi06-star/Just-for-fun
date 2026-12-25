@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <title>Ciel d'Abidjan EdCo</title>
-<meta name="claude:search" content="Feu d'artifice typographique en français et en anglais, signé EdCo : on tape un mot, chaque lettre décolle de la lagune d'Abidjan et s'écrit en étincelles dans la nuit, puis le ciel répond par une surprise, une traduction ou une forme (cœur, étoile, drapeau, neige). Un compteur garde les surprises trouvées. Texte animé au clavier, jeu de vocabulaire anglais.">
+<meta name="claude:search" content="Feu d'artifice typographique en français et en anglais, signé EdCo : on tape un mot, chaque lettre décolle de la lagune d'Abidjan et s'écrit en étincelles dans la nuit, puis le ciel répond par une surprise, une traduction ou une forme (cœur, étoile, drapeau, neige). Chaque effet a sa mélodie, avec un bouton pour couper le son. Un compteur garde les surprises trouvées. Texte animé au clavier, jeu de vocabulaire anglais.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap">
 <style>
@@ -13,6 +13,9 @@ main{height:var(--h,100%);display:grid;grid-template-rows:minmax(0,1fr) auto}
 h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #scene{position:relative;overflow:hidden}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#son{position:absolute;top:6px;left:12px;min-height:44px;padding:0 14px 0 10px;display:flex;align-items:center;gap:8px;background:#0f2350;color:#fff;font-size:16px;border-radius:22px}
+#son svg{width:22px;height:22px;fill:currentColor}#son path+path{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#son[aria-pressed=false] .on,#son[aria-pressed=true] .off{display:none!important}
 #compte{position:absolute;top:12px;right:16px;margin:0;font-weight:500;text-shadow:0 1px 3px #081433}
 footer{background:#081433;padding:4px max(16px,calc(50vw - 380px)) 14px}
 #bulle{margin:0 0 10px;min-height:2.7em;display:grid;place-content:center;text-align:center;font-size:18px;line-height:1.35;color:#ffe2a6;text-wrap:balance}
@@ -28,7 +31,7 @@ button{border-radius:10px;background:#ffc65c;padding:0 22px;cursor:pointer}
 @media(max-height:480px){#mots{display:none}#bulle{min-height:1.4em;margin-bottom:6px}}
 </style></head><body>
 <main>
-<div id="scene"><h1>Ciel d'Abidjan EdCo</h1><canvas id="c" role="img" aria-label="EdCo"></canvas><p id="compte"></p></div>
+<div id="scene"><h1>Ciel d'Abidjan EdCo</h1><canvas id="c" role="img" aria-label="EdCo"></canvas><button id="son" type="button" aria-label="Son" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z"/><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg><span class="on">Son activé</span><span class="off">Son coupé</span></button><p id="compte"></p></div>
 <footer><p id="bulle" aria-live="polite">Écris un mot, en français ou en anglais : le ciel te répond.</p>
 <form id="f"><input id="mot" maxlength="28" placeholder="Bravo, love, Abidjan…" aria-label="Ton mot ou ton expression" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button>Allumer</button></form>
 <div id="mots"></div></footer>
@@ -62,8 +65,6 @@ const REPONSES = [
   ['bienvenue', 'Welcome!', '« Welcome » : bienvenue.', 'drapeau'],
   ['welcome', 'Akwaba !', '« Welcome » se dit « Akwaba » en Côte d\'Ivoire.', 'drapeau'],
   ['on est ensemble', 'We are together!', '« We are together » : on est ensemble.', 'drapeau'],
-  ['joyeux noël|noël|noel', 'Merry Christmas!', '« Merry Christmas » : joyeux Noël.', 'neige'],
-  ['merry christmas|christmas', 'Joyeux Noël !', '« Christmas » veut dire « Noël ».', 'neige'],
   ['bonne année|nouvel an', 'Happy New Year!', '« Happy New Year » : bonne année.', 'or'],
   ['happy new year', 'Bonne année !', '« Year » veut dire « année ».', 'or'],
   ['joyeux anniversaire|anniversaire|bon anniversaire', 'Happy birthday!', '« Birthday » : le jour de la naissance.', 'or'],
@@ -143,7 +144,70 @@ function montrer(t) {
   cv.setAttribute('aria-label', t);
 }
 
-/* ================= 1. CIEL ================= */
+/* ================= Son : tout est synthétisé, aucun fichier audio =================
+   Chaque effet a son instrument et sa mélodie ; chaque mot choisit sa tonalité et son ordre de notes. */
+const son = (() => {
+  let ac, sortie, echo, souffle, actif = true, dernierSifflet = 0, dernierPouf = 0;
+  try { actif = localStorage.getItem('ciel-son') !== 'non'; } catch {}
+  const api = {
+    muet: true, // vrai pendant l'animation automatique : personne n'a rien demandé
+    get actif() { return actif; },
+    bascule() { actif = !actif; try { localStorage.setItem('ciel-son', actif ? 'oui' : 'non'); } catch {} if (sortie) sortie.gain.setTargetAtTime(actif ? .7 : 0, ac.currentTime, .03); if (actif) api.reveil(); },
+    // Les navigateurs n'autorisent le son qu'après un geste.
+    reveil() {
+      if (!actif) return;
+      if (!ac) {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        ac = new AC(); sortie = ac.createGain(); sortie.gain.value = .7;
+        const lim = ac.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 8;
+        echo = ac.createDelay(1); echo.delayTime.value = .23; const re = ac.createGain(), sourd = ac.createBiquadFilter(); re.gain.value = .32; sourd.frequency.value = 2200;
+        echo.connect(sourd); sourd.connect(re); re.connect(echo); re.connect(sortie); sortie.connect(lim); lim.connect(ac.destination);
+        souffle = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = souffle.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      if (ac.state !== 'running') ac.resume().catch(() => {});
+    },
+    pret: () => actif && ac && ac.state === 'running' && !api.muet,
+    touche(ch) { if (api.pret()) balafon(note(ch.toLowerCase().charCodeAt(0) % 10, 262), 0, .22); },
+    fusee(delai) {
+      if (!api.pret() || now + delai - dernierSifflet < .16) return; dernierSifflet = now + delai;
+      const f = rnd(500, 750); ton(f, delai, .46, 'sine', .045, .08, f * rnd(2.2, 3)); bruit(delai, .4, 2600, .03, 'bandpass');
+    },
+    pouf(gros) {
+      if (!api.pret() || now - dernierPouf < (gros ? .12 : .06)) return; dernierPouf = now;
+      ton(gros ? 120 : 210, 0, gros ? .5 : .16, 'sine', gros ? .45 : .13, .003, gros ? 38 : 80); bruit(0, gros ? .5 : .13, gros ? 700 : 1500, gros ? .3 : .1, 'lowpass');
+      const n = gros ? 14 : 3; for (let i = 0; i < n; i++) bruit(.12 + Math.random() * (gros ? 1.1 : .35), .018, rnd(2500, 7000), rnd(.03, .1), 'bandpass');
+    },
+    melodie(effet, mot) { if (api.pret()) { let h = 7; for (const c of mot) h = (h * 31 + c.charCodeAt(0)) >>> 0; (AIRS[effet] || AIRS.inconnu)(262 * 2 ** ((h % 8 - 3) / 12), k => (h >> k * 3 & 7)); } }
+  };
+  const PENTA = [0, 2, 4, 7, 9], note = (d, base) => base * 2 ** ((PENTA[(d % 5 + 5) % 5] + 12 * Math.floor(d / 5)) / 12), demi = (b, n) => b * 2 ** (n / 12);
+  function ton(f, t, d, type, vol, att = .005, vers, mouille) {
+    const q = ac.currentTime + Math.max(0, t), o = ac.createOscillator(), v = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, q); if (vers) o.frequency.exponentialRampToValueAtTime(vers, q + d);
+    v.gain.setValueAtTime(.0001, q); v.gain.exponentialRampToValueAtTime(vol, q + att); v.gain.exponentialRampToValueAtTime(.0001, q + d);
+    o.connect(v); v.connect(sortie); if (mouille) v.connect(echo); o.start(q); o.stop(q + d + .02);
+  }
+  function bruit(t, d, f, vol, type) {
+    const q = ac.currentTime + Math.max(0, t), s = ac.createBufferSource(), b = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = souffle; b.type = type; b.frequency.value = f;
+    v.gain.setValueAtTime(vol, q); v.gain.exponentialRampToValueAtTime(.0001, q + d); s.connect(b); b.connect(v); v.connect(sortie); s.start(q, Math.random() * .4); s.stop(q + d + .02);
+  }
+  const balafon = (f, t, v) => { ton(f, t, .4, 'triangle', v, .003, 0, 1); ton(f * 3.9, t, .09, 'sine', v * .4, .002); };
+  const cloche = (f, t, v) => { ton(f, t, 1.6, 'sine', v, .004, 0, 1); ton(f * 2.76, t, .7, 'sine', v * .35, .003, 0, 1); };
+  const cuivre = (f, t, d, v) => { for (const x of [.997, 1.003]) ton(f * x, t, d, 'sawtooth', v * .3, .04, 0, 1); ton(f, t, d, 'triangle', v * .6, .03); };
+  const nappe = (f, t, d, v) => { ton(f, t, d, 'sine', v, .3, 0, 1); ton(f * 1.004, t, d, 'triangle', v * .4, .4); };
+  const djembe = (t, grave) => { ton(grave ? 130 : 330, t, grave ? .32 : .1, 'sine', grave ? .5 : .25, .002, grave ? 55 : 190); bruit(t, grave ? .05 : .07, grave ? 500 : 2400, .14, 'bandpass'); };
+  const AIRS = {
+    coeur(b, h) { [0, 5, 7, 0].forEach((r, i) => { for (const x of [0, 4, 7]) nappe(demi(b, r + x), i * .62, 1.3, .09); ton(note(5 + h(i) % 5, b), i * .62 + .2, .9, 'sine', .15, .05, 0, 1); }); },
+    etoile(b, h) { for (let i = 0; i < 9; i++) cloche(note(i + h(i % 3) % 3, b * 2), i * .1, .14); cloche(note(12, b * 2), 1.05, .16); },
+    soleil(b, h) { [0, 2, 4, 5, 4, 5, 7, 9].forEach((d, i) => balafon(note(d + h(i % 4) % 2, b), i * .15, .26)); for (const x of [0, 4, 7]) balafon(demi(b * 2, x), 1.3, .16); },
+    or(b, h) { [[0, .14], [0, .14], [0, .14], [4 + h(0) % 2 * 3, .42], [2, .2], [7, .9]].reduce((t, [n, d]) => { cuivre(demi(b, n), t, d + .12, .24); return t + d + .03; }, 0); for (const x of [0, 4, 12]) cuivre(demi(b, x), 1.0, 1, .13); },
+    neige(b, h) { for (let i = 0; i < 7; i++) cloche(note(9 - i + h(i % 4) % 3, b * 2), i * .27, .09); for (const x of [0, 7, 11]) nappe(demi(b, x), 0, 2.4, .05); },
+    drapeau(b, h) { for (let i = 0; i < 16; i++) { if ([0, 3, 6, 8, 11, 14].includes(i)) djembe(i * .125, i % 8 === 0 || i === 6); else if (i % 2) djembe(i * .125, false); } for (let i = 0; i < 8; i++) balafon(note([0, 4, 2, 5, 4, 7, 5, 9][i] + h(i % 4) % 2, b), i * .25, .22); },
+    inconnu(b, h) { balafon(note(h(0) % 4, b), 0, .24); balafon(note(2 + h(1) % 4, b), .16, .24); balafon(note(5 + h(2) % 3, b), .32, .26); }
+  };
+  document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : actif && ac.resume(); });
+  return api;
+})();
+
+/* ================= CIEL ================= */
 const ciel = (() => {
   const fx = document.createElement('canvas'), fg = fx.getContext('2d'), fond = document.createElement('canvas');
   const glyphes = {};
@@ -206,7 +270,7 @@ const ciel = (() => {
       l.c = teintes ? teintes[l.i * 3 / texte.length | 0] : texte === REPOS && l.i > 1 ? '#ffc65c' : texte === REPOS ? '#fff3d6' : TEINTES[l.i % TEINTES.length];
       l.p = []; for (let i = 0; i < src.length; i += pas) { const [ox, oy] = src[i | 0]; l.p.push({ox, oy, x: l.x + ox * l.s, y: l.y + oy * l.s, vx: 0, vy: 0, f: rnd(0, TAU)}); }
       l.vif = calme;
-      if (!calme) fusees.push({l, x0: l.x + rnd(-50, 50), t: -(seule ? 0 : l.rang * .06), d: .5});
+      if (!calme) { fusees.push({l, x0: l.x + rnd(-50, 50), t: -(seule ? 0 : l.rang * .06), d: .5}); son.fusee(seule ? 0 : l.rang * .06); }
     },
     sort(l) { fusees = fusees.filter(f => f.l !== l); if (l.vif && !calme) for (const p of l.p) if (Math.random() < .5) etincelle(p.x, p.y, rnd(-30, 30), rnd(-30, 20), rnd(.5, 1.1), l.c, 120); },
     boum() {
@@ -227,14 +291,14 @@ const ciel = (() => {
       fg.setTransform(k, 0, 0, k, 0, 0);
       fg.globalCompositeOperation = 'destination-out'; fg.fillStyle = `rgba(0,0,0,${1 - Math.exp(-dt * 11)})`; fg.fillRect(0, 0, W, H);
       fg.globalCompositeOperation = 'lighter';
-      file = file.filter(b => b.t > now || (FORMES[b.g] ? forme(b.x, b.y, Math.min(W, H) * .5, b.c, FORMES[b.g]) : bouquet(b.x, b.y, b.n || 110, b.f || Math.min(W, H) * .42, b.c || pick(TEINTES), b.g), false));
+      file = file.filter(b => b.t > now || (son.pouf(true), FORMES[b.g] ? forme(b.x, b.y, Math.min(W, H) * .5, b.c, FORMES[b.g]) : bouquet(b.x, b.y, b.n || 110, b.f || Math.min(W, H) * .42, b.c || pick(TEINTES), b.g), false));
       fusees = fusees.filter(f => {
         f.t += dt; const p = f.t / f.d; if (p < 0) return true;
         const e = 1 - (1 - borne(p)) ** 2, x = f.x0 + (f.l.x - f.x0) * e, y = eau + (f.l.y - eau) * e;
         if (p < 1) { fg.fillStyle = '#ffe9bd'; fg.fillRect(x - 2, y - 2, 4, 5); etincelle(x, y, rnd(-14, 14), rnd(20, 70), .4, '#ffb347'); return true; }
         f.l.vif = true;
         for (const q of f.l.p) { const a = rnd(0, TAU), r = rnd(80, 420); q.x = f.l.x; q.y = f.l.y; q.vx = Math.cos(a) * r; q.vy = Math.sin(a) * r; }
-        bouquet(f.l.x, f.l.y, 46, f.l.s * 1.5 + 60, f.l.c); return false;
+        bouquet(f.l.x, f.l.y, 46, f.l.s * 1.5 + 60, f.l.c); son.pouf(); return false;
       });
       if (averse > now) for (let i = 0; i < 5; i++) etincelle(rnd(0, W), rnd(-10, eau * .3), rnd(-12, 12), rnd(30, 80), rnd(2, 3.4), pick(['#ffffff', '#cfe6ff']), 90);
       et = et.filter(p => (p.v -= dt) > 0);
@@ -289,11 +353,11 @@ function taille() {
 }
 // Sans personne au clavier : EdCo, puis une idée en anglais, et ainsi de suite.
 function repos(attente) {
-  dans(attente, () => { teintes = null; montrer(REPOS); ciel.boum(); dans(5, () => { const [a, f] = IDEES[idee++ % IDEES.length]; montrer(a); dire(`« ${a} » : ${f}`); repos(7); }); });
+  dans(attente, () => { son.muet = true; teintes = null; montrer(REPOS); ciel.boum(); dans(5, () => { const [a, f] = IDEES[idee++ % IDEES.length]; montrer(a); dire(`« ${a} » : ${f}`); repos(7); }); });
 }
 function lancer(mot, garde) {
   mot = mot.trim().replace(/\s+/g, ' '); if (!mot) mot = REPOS;
-  clearTimeout(pause); suite = []; teintes = null;
+  clearTimeout(pause); suite = []; teintes = null; son.muet = false;
   if (!garde) $('mot').value = '';
   const c = simple(mot), r = dico.get(c), vu = mot === texte ? .1 : 1 + mot.length * .06;
   montrer(mot);
@@ -301,7 +365,7 @@ function lancer(mot, garde) {
   if (r) { trouves.add(c); try { localStorage.setItem('ciel-surprises', JSON.stringify([...trouves])); } catch {} }
   else { const [a, f] = pick(INCONNU); rep = {r: a, s: `« ${a} » : ${f} Ce mot n'a pas encore de surprise.`}; }
   dans(vu, () => ciel.boum());
-  dans(vu + 1.5, () => { if (rep.e === 'drapeau') teintes = DRAPEAU; montrer(rep.r); dire(rep.s); compte(); ciel.effet(rep.e); });
+  dans(vu + 1.5, () => { if (rep.e === 'drapeau') teintes = DRAPEAU; montrer(rep.r); dire(rep.s); compte(); son.melodie(rep.e, c); ciel.effet(rep.e); });
   dans(vu + 3.6, () => ciel.effet(rep.e));
   repos(vu + 9);
 }
@@ -324,6 +388,7 @@ $('mots').onclick = e => {
   const n = numeros(), reste = cles.filter((_, i) => !n.has(i)); lancer(grand(pick(reste.length ? reste : cles)));
 };
 $('mot').oninput = e => {
+  son.muet = false; if (e.data) son.touche(e.data.at(-1));
   clearTimeout(pause); suite = []; teintes = null;
   const v = e.target.value.trim().replace(/\s+/g, ' ');
   montrer(v || REPOS);
@@ -336,6 +401,9 @@ $('f').onsubmit = e => { e.preventDefault(); lancer($('mot').value); };
 // Le clavier du téléphone réduit la zone visible.
 const vv = window.visualViewport;
 if (vv) { const f = () => { document.documentElement.style.setProperty('--h', vv.height + 'px'); scrollTo(0, 0); }; vv.addEventListener('resize', f); f(); }
+for (const t of ['pointerdown', 'pointerup', 'keydown', 'click']) addEventListener(t, son.reveil, true);
+const etatSon = () => $('son').setAttribute('aria-pressed', son.actif);
+$('son').onclick = () => { son.bascule(); etatSon(); }; etatSon();
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({v: $('mot').value}));
 const demarre = d => {
   if (d?.v) $('mot').value = d.v;
