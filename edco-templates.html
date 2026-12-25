@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Trois artifices EdCo</title>
+<meta name="claude:search" content="Trois maquettes animées en français pour EdCo : on tape un mot et il s'affiche avec des artifices. Au choix, un feu d'artifice de nuit au-dessus de la lagune d'Abidjan, un livre d'où sautent des lettres en papier et des toques de diplômé, ou un pagne wax tissé avec le mot. Typographie cinétique, texte animé au clavier.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Libre+Caslon+Text:wght@700&family=Ubuntu:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light;--navy:#0f2350;--or:#e8ae3f;--papier:#fffaf0}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--navy);color:var(--navy);font:16px/1.4 Ubuntu,system-ui,sans-serif}
+main{height:var(--h,100%);display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--papier)}
+nav button{min-height:48px;border:0;border-radius:0;background:none;color:var(--navy);font:500 16px Ubuntu,system-ui,sans-serif;cursor:pointer}
+nav button[aria-pressed=true]{background:var(--navy);color:#fff}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#scene{position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+footer{background:var(--papier);padding:12px max(16px,calc(50vw - 380px)) 14px}
+footer p{margin:0 0 10px}
+form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+input,form button{min-height:50px;border-radius:10px;font:500 18px Ubuntu,system-ui,sans-serif}
+input{border:2px solid var(--navy);background:#fff;color:var(--navy);padding:0 14px}
+input::placeholder{color:#5b678a}
+form button{border:0;background:var(--navy);color:#fff;padding:0 22px;cursor:pointer}
+#mots{display:flex;gap:8px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
+#mots button{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:#f3dfb4;color:var(--navy);font:500 16px Ubuntu,system-ui,sans-serif;cursor:pointer}
+:focus-visible{outline:3px solid #c0392b;outline-offset:-3px}
+@media(max-height:520px){#mots,footer p{display:none}}
+</style></head><body>
+<main>
+<nav aria-label="Templates"><button data-s="ciel">Ciel d'Abidjan</button><button data-s="livre">Livre magique</button><button data-s="pagne">Pagne vivant</button></nav>
+<div id="scene"><h1>Trois artifices EdCo</h1><canvas id="c" role="img" aria-label="Le mot tapé, animé"></canvas></div>
+<footer><p id="desc"></p>
+<form id="f"><input id="mot" maxlength="28" placeholder="Tape un mot…" aria-label="Ton mot ou ton expression" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button>Allumer</button></form>
+<div id="mots"></div></footer>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
+const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
+const borne = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const NAVY = '#0f2350', OR = '#e8ae3f', CREME = '#fff6e0', ROUGE = '#c0392b';
+const REPOS = 'EdCo';
+let W = 1, H = 1, now = 0, nom = 'ciel', scene, texte = '', lettres = [], retour = 0, touche = false;
+
+/* ---------- Mise en page du texte : la plus grande taille qui tient, avec retours à la ligne ---------- */
+function disposer(t, police, bx, by, bw, bh, max) {
+  g.font = '100px ' + police;
+  const larg = s => g.measureText(s).width / 100;
+  let lignes, s = max;
+  for (;; s *= .93) {
+    lignes = ['']; let ok = true;
+    for (const m of t.split(' ')) {
+      const l = lignes.at(-1), essai = l ? l + ' ' + m : m;
+      if (larg(essai) * s <= bw || !l) lignes[lignes.length - 1] = essai; else lignes.push(m);
+      if (larg(m) * s > bw) ok = false;
+    }
+    if ((ok && lignes.length * s * 1.12 <= bh) || s < 14) break;
+  }
+  const out = []; let i = 0;
+  lignes.forEach((l, k) => {
+    let x = bx - larg(l) * s / 2;
+    const y = by + (k - (lignes.length - 1) / 2) * s * 1.12;
+    for (const ch of l) { const w = larg(ch) * s; out.push({ch, i, x: x + w / 2, y, s}); x += w; i++; }
+    i++;
+  });
+  return out;
+}
+
+/* Garde les lettres déjà là, fait entrer les nouvelles, sortir les autres. */
+function montrer(t) {
+  texte = t;
+  const cible = t ? disposer(t, ...scene.cadre()) : [], neuf = [];
+  for (const c of cible) {
+    const v = lettres.find(l => l.i === c.i && l.ch === c.ch);
+    if (v) { v.tx = c.x; v.ty = c.y; v.ts = c.s; neuf.push(v); }
+    else { const l = {...c, tx: c.x, ty: c.y, ts: c.s, ne: now, rang: neuf.length}; neuf.push(l); scene.entre?.(l); }
+  }
+  lettres.filter(l => !neuf.includes(l)).forEach(l => scene.sort?.(l));
+  lettres = neuf; scene.change?.();
+  cv.setAttribute('aria-label', t);
+}
+
+/* ================= 1. CIEL ================= */
+const ciel = (() => {
+  const fx = document.createElement('canvas'), fg = fx.getContext('2d'), fond = document.createElement('canvas');
+  const glyphes = {};
+  const TEINTES = ['#ffd27a', '#fff3d6', '#8fc7ff', '#ff8a6b', '#ffb347'];
+  let et = [], fusees = [], eau = 0, file = [];
+  function points(ch) {
+    if (glyphes[ch]) return glyphes[ch];
+    const o = document.createElement('canvas'); o.width = o.height = 96;
+    const q = o.getContext('2d', {willReadFrequently: true});
+    q.font = '700 64px Ubuntu,sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(ch, 48, 48);
+    const d = q.getImageData(0, 0, 96, 96).data, p = [];
+    for (let y = 0; y < 96; y += 3) for (let x = 0; x < 96; x += 3) if (d[(y * 96 + x) * 4 + 3] > 120) p.push([(x - 48) / 64, (y - 48) / 64]);
+    return glyphes[ch] = p;
+  }
+  const etincelle = (x, y, vx, vy, vie, c, gr = 60) => { if (et.length < 2600) et.push({x, y, vx, vy, v: vie, d: vie, c, gr}); };
+  function bouquet(x, y, n, f, c, genre) {
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU + rnd(-.05, .05), r = genre === 'anneau' ? f : f * Math.sqrt(Math.random());
+      etincelle(x, y, Math.cos(a) * r, Math.sin(a) * r, genre === 'saule' ? rnd(1.6, 2.6) : rnd(.8, 1.5), c, genre === 'saule' ? 75 : 45);
+    }
+  }
+  function decor() {
+    fond.width = cv.width; fond.height = cv.height;
+    const q = fond.getContext('2d'), k = cv.width / W; q.scale(k, k);
+    let d = q.createLinearGradient(0, 0, 0, eau);
+    d.addColorStop(0, '#081433'); d.addColorStop(.55, '#17357a'); d.addColorStop(.86, '#7c4a86'); d.addColorStop(1, '#f0885a');
+    q.fillStyle = d; q.fillRect(0, 0, W, eau);
+    q.fillStyle = '#fff'; for (let i = 0; i < W / 9; i++) { q.globalAlpha = rnd(.15, .7); q.fillRect(rnd(0, W), rnd(0, eau * .6), 1.4, 1.4); } q.globalAlpha = 1;
+    const u = Math.min(eau * .3, 170), tour = (x, w, h, c) => {
+      q.fillStyle = c; q.fillRect(x, eau - h, w, h);
+      q.fillStyle = '#ffd27a'; for (let yy = eau - h + 7; yy < eau - 6; yy += 9) for (let xx = x + 5; xx < x + w - 5; xx += 8) if (Math.random() < .3) q.fillRect(xx, yy, 3, 4);
+    };
+    for (let x = -10; x < W;) { const w = rnd(22, 46); q.fillStyle = '#51397a'; q.fillRect(x, eau - u * rnd(.25, .6), w, u); x += w * .9; }
+    const c = W * .5, E = Math.min(W / 390, 1.5);
+    for (const [x, w, h] of [[-178, 30, .62], [-142, 26, .95], [-112, 34, .74], [62, 28, 1.05], [94, 24, .82], [122, 36, .66], [162, 28, .5]]) tour(c + x * E, w * E, u * h, '#1a1f4d');
+    // La Pyramide du Plateau
+    q.fillStyle = '#10163c'; q.beginPath(); q.moveTo(c - 72 * E, eau); q.lineTo(c - 22 * E, eau - u * .8); q.lineTo(c + 6 * E, eau - u * .8); q.lineTo(c + 56 * E, eau); q.fill();
+    q.strokeStyle = '#ffd27a'; q.lineWidth = 1.5;
+    for (let i = 1; i < 8; i++) { const t = i / 8, y = eau - u * .8 * (1 - t); q.setLineDash([rnd(5, 12), rnd(4, 9)]); q.beginPath(); q.moveTo(c - (22 + 50 * t) * E + 5, y); q.lineTo(c + (6 + 50 * t) * E - 5, y); q.stroke(); }
+    q.setLineDash([]);
+    // Pont à haubans
+    const px = W > 700 ? W * .84 : W * .9; q.strokeStyle = '#ffe7b8'; q.lineWidth = 1;
+    for (let i = 1; i < 9; i++) for (const s of [-1, 1]) { q.globalAlpha = .55; q.beginPath(); q.moveTo(px, eau - u * (1.12 - i * .03)); q.lineTo(px + s * i * 11 * E, eau - 9); q.stroke(); }
+    q.globalAlpha = 1; q.fillStyle = '#10163c'; q.fillRect(px - 3, eau - u * 1.2, 6, u * 1.2); q.fillRect(px - 120 * E, eau - 10, W, 5);
+    d = q.createLinearGradient(0, eau, 0, H); d.addColorStop(0, '#b8605f'); d.addColorStop(.25, '#3c3473'); d.addColorStop(1, '#081433');
+    q.fillStyle = d; q.fillRect(0, eau, W, H - eau);
+  }
+  return {
+    desc: 'Chaque lettre décolle de la lagune et éclate au-dessus du Plateau. Le mot reste écrit en étincelles.',
+    cadre: () => ['Ubuntu,sans-serif', W / 2, H * .36, Math.min(W - 40, 940), H * .46, Math.min(W * .3, H * .32, 230)],
+    taille() { eau = H * .8; fx.width = cv.width; fx.height = cv.height; decor(); },
+    raz() { et = []; fusees = []; file = []; fg.clearRect(0, 0, fx.width, fx.height); },
+    entre(l) {
+      const src = points(l.ch), pas = Math.max(1, src.length / (texte.length > 12 ? 110 : 190));
+      l.c = texte === REPOS && l.i > 1 ? '#ffc65c' : texte === REPOS ? '#fff3d6' : TEINTES[l.i % TEINTES.length];
+      l.p = []; for (let i = 0; i < src.length; i += pas) { const [ox, oy] = src[i | 0]; l.p.push({ox, oy, x: l.x + ox * l.s, y: l.y + oy * l.s, vx: 0, vy: 0, f: rnd(0, TAU)}); }
+      l.vif = calme;
+      if (!calme) fusees.push({l, x0: l.x + rnd(-50, 50), t: -(lettres.length ? 0 : l.rang * .09), d: .5});
+    },
+    sort(l) { fusees = fusees.filter(f => f.l !== l); if (l.vif && !calme) for (const p of l.p) if (Math.random() < .5) etincelle(p.x, p.y, rnd(-30, 30), rnd(-30, 20), rnd(.5, 1.1), l.c, 120); },
+    boum() {
+      if (calme) return;
+      for (const l of lettres) for (const p of l.p) { const a = Math.atan2(p.y - H * .36, p.x - W / 2) + rnd(-.5, .5), f = rnd(150, 620); p.vx += Math.cos(a) * f; p.vy += Math.sin(a) * f; }
+      for (let i = 0; i < 9; i++) file.push({t: now + i * .2, x: rnd(.08, .92) * W, y: rnd(.08, .55) * eau, g: pick(['anneau', 'saule', 'pivoine'])});
+    },
+    dessine(dt) {
+      const k = cv.width / W;
+      fg.setTransform(k, 0, 0, k, 0, 0);
+      fg.globalCompositeOperation = 'destination-out'; fg.fillStyle = `rgba(0,0,0,${1 - Math.exp(-dt * 11)})`; fg.fillRect(0, 0, W, H);
+      fg.globalCompositeOperation = 'lighter';
+      file = file.filter(b => b.t > now || (bouquet(b.x, b.y, 110, Math.min(W, H) * .42, pick(TEINTES), b.g), false));
+      fusees = fusees.filter(f => {
+        f.t += dt; const p = f.t / f.d; if (p < 0) return true;
+        const e = 1 - (1 - borne(p)) ** 2, x = f.x0 + (f.l.x - f.x0) * e, y = eau + (f.l.y - eau) * e;
+        if (p < 1) { fg.fillStyle = '#ffe9bd'; fg.fillRect(x - 2, y - 2, 4, 5); etincelle(x, y, rnd(-14, 14), rnd(20, 70), .4, '#ffb347'); return true; }
+        f.l.vif = true;
+        for (const q of f.l.p) { const a = rnd(0, TAU), r = rnd(80, 420); q.x = f.l.x; q.y = f.l.y; q.vx = Math.cos(a) * r; q.vy = Math.sin(a) * r; }
+        bouquet(f.l.x, f.l.y, 46, f.l.s * 1.5 + 60, f.l.c); return false;
+      });
+      et = et.filter(p => (p.v -= dt) > 0);
+      for (const p of et) {
+        const fr = Math.exp(-dt * 1.7); p.vx *= fr; p.vy = p.vy * fr + p.gr * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.y > eau) { p.v = 0; continue; }
+        fg.globalAlpha = Math.min(1, p.v / p.d * 1.6); fg.fillStyle = p.c; fg.fillRect(p.x - 1.2, p.y - 1.2, 2.4, 2.4);
+      }
+      fg.globalAlpha = 1;
+      for (const l of lettres) if (l.vif) {
+        const t = Math.max(1.6, l.s * .027); fg.fillStyle = l.c;
+        for (const p of l.p) {
+          const X = l.x + p.ox * l.s, Y = l.y + p.oy * l.s;
+          if (calme) { p.x = X; p.y = Y; } else {
+            const fr = Math.exp(-dt * 6.5); p.vx = (p.vx + (X - p.x) * 60 * dt) * fr; p.vy = (p.vy + (Y - p.y) * 60 * dt) * fr; p.x += p.vx * dt; p.y += p.vy * dt;
+          }
+          fg.globalAlpha = calme ? .25 : .1 + .22 * Math.abs(Math.sin(now * 2.2 + p.f)); fg.beginPath(); fg.arc(p.x, p.y, t * .62, 0, TAU); fg.fill();
+        }
+      }
+      fg.globalAlpha = 1;
+      g.drawImage(fond, 0, 0, W, H);
+      // Reflet : bandes retournées, décalées par la houle
+      const bandes = 22, hb = (H - eau) / bandes; g.globalAlpha = .55;
+      for (let i = 0; i < bandes; i++) { const sy = eau - (i + 1) / bandes * eau * .98, sh = eau / bandes; g.drawImage(fx, 0, Math.max(0, sy * k), fx.width, sh * k, Math.sin(now * 2 + i * .9) * (1 + i * .35), eau + i * hb, W, hb + .5); }
+      g.globalAlpha = 1; g.drawImage(fx, 0, 0, W, H);
+    }
+  };
+})();
+
+/* ================= 2. LIVRE ================= */
+const livre = (() => {
+  const POL = '700 100px "Libre Caslon Text",Georgia,serif';
+  let conf = [], toques = [], pages = [], saut = -9;
+  const B = () => { const l = Math.min(W * .9, H * .95, 680); return {l, x: W / 2, y: H - l * .1, h: l * .27}; };
+  function confettis(x, y, n, a0, a1, f) { if (!calme) for (let i = 0; i < n && conf.length < 700; i++) { const a = rnd(a0, a1), v = f * rnd(.35, 1); conf.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rnd(0, TAU), w: rnd(-7, 7), t: rnd(5, 12), c: pick([NAVY, '#fff', ROUGE, '#2f6fd6', '#fff']), f: rnd(0, 6), g: Math.random() < .3}); } }
+  const page = (b, s, e, fl) => { // demi-page ; e = ouverture de -1 à 1, fl = soulèvement
+    const X = b.x, x1 = X + s * e * b.l * .4, x2 = X + s * e * b.l * .47, h = fl * b.l * .3;
+    g.beginPath(); g.moveTo(X, b.y - b.h * .82);
+    g.quadraticCurveTo(X + (x1 - X) * .45, b.y - b.h * 1.18 - h, x1, b.y - b.h * .95 - h);
+    g.lineTo(x2, b.y - b.h * .1 - h); g.quadraticCurveTo(X + (x2 - X) * .4, b.y - b.h * .28 - h, X, b.y + b.h * .06); g.closePath();
+  };
+  function toque(x, y, r, s) {
+    g.save(); g.translate(x, y); g.rotate(r); g.scale(s, s);
+    g.fillStyle = '#081739'; g.beginPath(); g.moveTo(-22, 4); g.lineTo(-22, 24); g.quadraticCurveTo(0, 36, 22, 24); g.lineTo(22, 4); g.fill();
+    g.fillStyle = NAVY; g.beginPath(); g.moveTo(0, -20); g.lineTo(46, 0); g.lineTo(0, 20); g.lineTo(-46, 0); g.fill();
+    g.fillStyle = '#29468c'; g.beginPath(); g.moveTo(0, -20); g.lineTo(46, 0); g.lineTo(0, -14); g.lineTo(-46, 0); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, 0); g.lineTo(-34, 6); g.lineTo(-34, 24); g.stroke();
+    g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-34, 20); g.lineTo(-29, 36); g.lineTo(-39, 36); g.fill(); g.restore();
+  }
+  return {
+    desc: 'Les lettres sautent du livre EduConnect comme un pop-up en papier. À la fin, on lance les toques de diplômé.',
+    cadre: () => ['"Libre Caslon Text",Georgia,serif', W / 2, H * .33, Math.min(W - 44, 900), H * .5, Math.min(W * .34, H * .36, 260)],
+    taille() {}, raz() { conf = []; toques = []; pages = []; },
+    entre(l) { l.ret = lettres.length ? 0 : l.rang * .09; l.pen = rnd(-.09, .09); const b = B(); confettis(b.x, b.y - b.h * .8, 14, -2.5, -.64, H * 1.1); if (!calme && pages.length < 3) pages.push({t: 0}); },
+    sort(l) { confettis(l.x, l.y, 8, 0, TAU, 220); },
+    boum() {
+      saut = now; if (calme) return; const b = B();
+      confettis(0, H * .75, 120, -1.35, -.6, H * 1.9); confettis(W, H * .75, 120, -2.54, -1.8, H * 1.9);
+      for (let i = 0; i < 5; i++) pages.push({t: -i * .11});
+      for (let i = 0; i < 7; i++) toques.push({x: b.x + rnd(-.3, .3) * b.l, y: b.y - b.h * .6, vx: rnd(-.28, .28) * W, vy: -H * rnd(1.25, 1.75), r: 0, w: rnd(-5, 5), s: rnd(.7, 1.15) * Math.min(1.3, W / 420), d: i * .07});
+    },
+    dessine(dt) {
+      const b = B(), cy = b.y - b.h * .8;
+      g.fillStyle = OR; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#f0bd59'; const R = W + H;
+      for (let i = 0; i < 20; i++) { const a = i / 20 * TAU + (calme ? 0 : now * .04); g.beginPath(); g.moveTo(b.x, cy); g.lineTo(b.x + Math.cos(a) * R, cy + Math.sin(a) * R); g.lineTo(b.x + Math.cos(a + TAU / 40) * R, cy + Math.sin(a + TAU / 40) * R); g.fill(); }
+      g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(b.x, b.y - b.h * .4, Math.min(W * .47, H * .82), Math.PI * 1.02, -.06); g.stroke();
+      g.fillStyle = '#c98f25'; g.beginPath(); g.ellipse(b.x, b.y + b.h * .12, b.l * .55, b.h * .16, 0, 0, TAU); g.fill();
+      // Couverture, tranche dorée, pages
+      g.fillStyle = NAVY; g.beginPath(); g.moveTo(b.x, b.y - b.h * .7); g.lineTo(b.x - b.l * .435, b.y - b.h * .93); g.lineTo(b.x - b.l * .51, b.y + b.h * .06); g.quadraticCurveTo(b.x - b.l * .2, b.y - b.h * .06, b.x - b.l * .05, b.y + b.h * .14); g.quadraticCurveTo(b.x, b.y + b.h * .24, b.x + b.l * .05, b.y + b.h * .14); g.quadraticCurveTo(b.x + b.l * .2, b.y - b.h * .06, b.x + b.l * .51, b.y + b.h * .06); g.lineTo(b.x + b.l * .435, b.y - b.h * .93); g.fill();
+      for (const s of [-1, 1]) {
+        for (const [d, c] of [[7, '#b8862e'], [4, '#e9dfc8'], [0, s < 0 ? '#fffdf6' : '#f6eedb']]) { g.save(); g.translate(0, d); page(b, s, 1, 0); g.fillStyle = c; g.fill(); g.restore(); }
+        g.strokeStyle = '#a9b3cc'; g.lineWidth = 1.5;
+        for (let i = 1; i < 6; i++) { const y = b.y - b.h * (.96 - i * .14); g.beginPath(); g.moveTo(b.x + s * b.l * .04, y + b.h * .14); g.quadraticCurveTo(b.x + s * b.l * .18, y - b.h * .06, b.x + s * b.l * (.36 + i * .008), y + b.h * .02); g.stroke(); }
+      }
+      pages = pages.filter(p => (p.t += dt * 1.9) < 1);
+      for (const p of pages) if (p.t > 0) { page(b, 1, Math.cos(p.t * Math.PI), Math.sin(p.t * Math.PI)); g.fillStyle = p.t < .5 ? '#fffdf6' : '#eee3c9'; g.fill(); g.strokeStyle = '#c9b98f'; g.lineWidth = 1; g.stroke(); }
+      // Lettres en papier, épaisseur comprise
+      g.font = POL; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const l of lettres) {
+        const a = calme ? 1 : borne((now - l.ne - l.ret) / .75); if (a <= 0) continue;
+        const e = 1 + 2.4 * (a - 1) ** 3 + 1.4 * (a - 1) ** 2, m = 1 - (1 - a) ** 3;
+        const js = calme ? 0 : borne((now - saut - l.rang * .05) / .6), j = Math.sin(js * Math.PI) * H * .1;
+        const x = b.x + (l.x - b.x) * m, y = cy + (l.y - cy) * e - j + (calme ? 0 : Math.sin(now * 2 + l.i) * 3 * a);
+        const blanc = texte === REPOS ? l.i > 1 : l.i % 2, sc = l.s / 100 * (.15 + .85 * m);
+        g.save(); g.translate(x, y); g.rotate(l.pen * (texte === REPOS ? .4 : 1) + (1 - m) * 2.2 + (js < 1 ? js * TAU * (l.i % 2 ? 1 : -1) : 0)); g.scale(sc, sc);
+        g.fillStyle = blanc ? NAVY : '#fff'; for (let i = 8; i > 0; i -= 1) g.fillText(l.ch, i * .8, i * .9);
+        g.fillStyle = blanc ? '#fff' : NAVY; g.fillText(l.ch, 0, 0); g.restore();
+      }
+      conf = conf.filter(p => p.y < H + 20);
+      for (const p of conf) {
+        const fr = Math.exp(-dt * 1.5); p.vx *= fr; p.vy = p.vy * fr + H * .75 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.w * dt;
+        g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.scale(1, Math.cos(now * 6 + p.f)); g.fillStyle = p.c;
+        if (p.g) { g.beginPath(); g.arc(0, 0, p.t / 2, 0, TAU); g.fill(); } else g.fillRect(-p.t / 2, -p.t / 3, p.t, p.t * .66); g.restore();
+      }
+      toques = toques.filter(p => p.y < H + 60);
+      for (const p of toques) { if ((p.d -= dt) > 0) continue; p.vy += H * 1.5 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.w * dt; toque(p.x, p.y, p.r, p.s); }
+    }
+  };
+})();
+
+/* ================= 3. PAGNE ================= */
+const pagne = (() => {
+  const PAL = [
+    {f: ['#b3202a', '#0f2350', '#f2a71b'], l: ['#ffd98a', '#f2a71b', '#0f2350'], p: '#fff6e0'},
+    {f: ['#0a5fa8', '#f26a1b', '#0f2350'], l: ['#fff6e0', '#0f2350', '#ffb81c'], p: '#ffb81c'},
+    {f: ['#f2a71b', '#7a1245', '#e4572e'], l: ['#7a1245', '#ffd98a', '#fff6e0'], p: '#fff6e0'},
+    {f: ['#0c6b62', '#f2a71b', '#0f2350'], l: ['#ffd98a', '#0f2350', '#f28fa8'], p: '#fff6e0'}];
+  let R = [], ondes = [], pal = 0, grains = [];
+  const geo = () => { const m = Math.min(W * .34, H * .3, 190); return {m, pas: borne(m * .42, 38, 66)}; };
+  return {
+    desc: 'Ton mot tisse un pagne wax. Chaque touche envoie une onde, et chaque mot lancé change les couleurs du tissu.',
+    cadre() { const {m} = geo(); return ['"Bowlby One","Arial Black",sans-serif', W / 2, H / 2, m * 1.62, m * 1.15, m * .72]; },
+    taille() { const {m, pas} = geo(), n = Math.ceil((Math.hypot(W, H) / 2 - m) / pas) + 1; R = Array.from({length: n}, (_, k) => ({ch: REPOS[k % 4], pal, a: 0, z: -9, ph: 0})); ondes = []; this.change(); },
+    raz() { grains = []; },
+    change(boum) {
+      const t = (texte || REPOS).replace(/ /g, ''); if (!t) return;
+      ondes.push({t: now, ch: k => t[k % t.length], pal, fort: boum ? 1.5 : .7});
+      if (calme) R.forEach((r, k) => { r.ch = t[k % t.length]; r.pal = pal; });
+    },
+    boum() {
+      pal = (pal + 1) % PAL.length; this.change(true); if (calme) return;
+      const {m} = geo(); for (let i = 0; i < 3; i++) ondes.push({t: now + .3 + i * .28, fort: 1});
+      for (let i = 0; i < 150; i++) { const a = i / 150 * TAU * 5, v = rnd(.4, 1.3) * Math.max(W, H); grains.push({a, r: m, v, t: rnd(4, 11), c: pick(['#fff6e0', '#ffb81c', '#e4572e']), d: (i / 50 | 0) * .28}); }
+    },
+    dessine(dt) {
+      const {m, pas} = geo(), X = W / 2, Y = H / 2, vit = 17;
+      ondes = ondes.filter(o => { const kk = Math.floor((now - o.t) * vit); for (let k = o.k ?? 0; k <= kk && k < R.length; k++) { if (o.ch) { R[k].ch = o.ch(k); R[k].pal = o.pal; } R[k].z = now; R[k].f = o.fort; } o.k = Math.max(0, kk + 1); return kk < R.length; });
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      const taille = pas * .74; g.font = `${taille}px "Bowlby One","Arial Black",sans-serif`;
+      for (let k = R.length - 1; k >= 0; k--) {
+        const r = R[k], P = PAL[r.pal], c = k % 3, e = calme ? 0 : Math.exp(-(now - r.z) * 5) * (r.f || 0);
+        r.a += calme ? 0 : dt * (k % 2 ? -1 : 1) * (.05 + e * .9);
+        const ext = m + (k + 1) * pas + e * pas * .5, mid = ext - pas * .5, n = Math.max(8, Math.round(TAU * mid / (pas * 1.02)));
+        g.fillStyle = P.f[c]; g.beginPath(); g.arc(X, Y, ext, 0, TAU); g.fill();
+        // Feston de demi-lunes au bord de l'anneau, comme sur un wax
+        g.beginPath(); for (let i = 0; i < n; i++) { const a = r.a + (i + .5) / n * TAU, x = X + Math.cos(a) * ext, y = Y + Math.sin(a) * ext; g.moveTo(x + pas * .2, y); g.arc(x, y, pas * .2, 0, TAU); } g.fill();
+        g.fillStyle = P.p; g.beginPath(); for (let i = 0; i < n; i++) { const a = r.a + (i + .5) / n * TAU, x = X + Math.cos(a) * ext, y = Y + Math.sin(a) * ext, q = pas * (.075 + e * .06); g.moveTo(x + q, y); g.arc(x, y, q, 0, TAU); } g.fill();
+        g.fillStyle = P.l[c]; const z = 1 + e * .45;
+        for (let i = 0; i < n; i++) { const a = r.a + i / n * TAU, x = X + Math.cos(a) * mid, y = Y + Math.sin(a) * mid; if (x < -pas || y < -pas || x > W + pas || y > H + pas) continue; const co = -Math.sin(a) * z, si = Math.cos(a) * z; g.save(); g.transform(co, si, -si, co, x, y); g.fillText(r.ch, 0, 0); g.restore(); }
+      }
+      const e = calme || !R[0] ? 0 : Math.exp(-(now - R[0].z) * 6) * .05, P = PAL[pal];
+      for (const [q, c] of [[1.04, P.f[1]], [.97, P.f[2]], [.9, '#fff6e0']]) { g.fillStyle = c; g.beginPath(); g.arc(X, Y, m * (q + e), 0, TAU); g.fill(); }
+      g.font = '100px "Bowlby One","Arial Black",sans-serif';
+      for (const l of lettres) { const a = calme ? 1 : borne((now - l.ne - (l.rang * .04)) / .35), s = l.s / 100 * (1 + (1 - a) * 1.6); g.globalAlpha = a; g.save(); g.translate(l.x, l.y); g.scale(s, s); g.fillStyle = texte === REPOS && l.i > 1 ? '#b3202a' : NAVY; g.fillText(l.ch, 0, 0); g.restore(); }
+      g.globalAlpha = 1;
+      grains = grains.filter(p => p.r < Math.hypot(W, H) / 2 + 20);
+      for (const p of grains) { if ((p.d -= dt) > 0) continue; p.r += p.v * dt; p.a += dt * .5; g.fillStyle = p.c; g.beginPath(); g.arc(X + Math.cos(p.a) * p.r, Y + Math.sin(p.a) * p.r, p.t, 0, TAU); g.fill(); }
+    }
+  };
+})();
+
+/* ---------- Moteur ---------- */
+const SCENES = {ciel, livre, pagne};
+function choisir(n) {
+  nom = SCENES[n] ? n : 'ciel'; scene = SCENES[nom];
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === nom));
+  $('desc').textContent = scene.desc;
+  scene.raz(); lettres = []; texte = ''; scene.taille();
+  montrer($('mot').value.trim() || REPOS); retour = 0;
+}
+function taille() {
+  const r = $('scene').getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, 2);
+  if (!r.width || !r.height || (r.width === W && r.height === H)) return;
+  W = r.width; H = r.height; cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+  if (!scene) return choisir(location.hash.slice(1));
+  scene.taille(); if (texte) montrer(texte);
+  for (const l of lettres) { l.x = l.tx; l.y = l.ty; l.s = l.ts; }
+}
+function lancer(mot) {
+  mot = mot.trim().replace(/\s+/g, ' ') || REPOS; $('mot').value = '';
+  if (mot === texte) scene.boum(); else { montrer(mot); if (calme) scene.boum(); else { const s = scene; setTimeout(() => s === scene && texte === mot && scene.boum(), 900 + mot.length * 70); } }
+  retour = mot === REPOS ? 0 : now + 6.5;
+}
+let avant = performance.now();
+function boucle(t) {
+  const dt = Math.min(.04, (t - avant) / 1000); avant = t; now += dt;
+  if (retour && now > retour && !$('mot').value) { retour = 0; montrer(REPOS); }
+  const f = calme ? 1 : 1 - Math.exp(-dt * 12);
+  for (const l of lettres) { l.x += (l.tx - l.x) * f; l.y += (l.ty - l.y) * f; l.s += (l.ts - l.s) * f; }
+  const k = cv.width / W; g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = 1; scene?.dessine(dt);
+  requestAnimationFrame(boucle);
+}
+$('mots').innerHTML = ['EdCo', 'Bravo !', 'Well done!', 'Joyeux Noël', 'Never give up', 'On est ensemble'].map(m => `<button type="button">${m}</button>`).join('');
+$('mots').onclick = e => { const b = e.target.closest('button'); if (b) { touche = true; lancer(b.textContent); } };
+$('mot').oninput = e => { touche = true; const v = e.target.value.replace(/^\s+/, ''); retour = 0; montrer(v.trim() ? v.trimEnd() : REPOS); };
+$('f').onsubmit = e => { e.preventDefault(); touche = true; lancer($('mot').value || (texte || REPOS)); };
+document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b) { choisir(b.dataset.s); try { history.replaceState(null, '', '#' + nom); } catch {} const s = scene; setTimeout(() => s === scene && texte === REPOS && scene.boum(), 1500); } };
+addEventListener('hashchange', () => SCENES[location.hash.slice(1)] && choisir(location.hash.slice(1)));
+// Le clavier du téléphone réduit la zone visible.
+const vv = window.visualViewport;
+if (vv) { const f = () => { document.documentElement.style.setProperty('--h', vv.height + 'px'); scrollTo(0, 0); }; vv.addEventListener('resize', f); f(); }
+const ro = new ResizeObserver(taille); ro.observe($('scene'));
+const demarre = d => {
+  if (d?.s) location.hash = d.s;
+  if (d?.v) $('mot').value = d.v;
+  taille(); if (d?.s) choisir(d.s);
+  requestAnimationFrame(boucle);
+  setTimeout(() => !touche && texte === REPOS && scene.boum(), 1900);
+};
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({s: nom, v: $('mot').value}));
+Promise.race([Promise.all(['700 64px Ubuntu', '700 64px "Libre Caslon Text"', '64px "Bowlby One"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 2500))])
+  .catch(() => {}).then(() => hot?.ready ? hot.ready(demarre) : demarre(hot?.data));
+}
+</script></body></html>
