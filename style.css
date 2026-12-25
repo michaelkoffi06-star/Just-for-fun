@@ -1,0 +1,13 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;min-height:100dvh;background:#14342b;color:#fff8e7;font:17px/1.45 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center}
+main{width:min(100%,520px);padding:14px;position:relative}
+h1{margin:0;font-size:1.5rem}
+a{color:#ffc145}
+.barre{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+button,.carte{background:#ff8c1a;color:#221100;border:0;border-radius:12px;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.zone{position:relative;border-radius:14px;overflow:hidden}
+.ecran{position:absolute;inset:0;background:#0b1f19e0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px}
+.ecran p{margin:0;max-width:34ch}
+.ecran h2{margin:0}

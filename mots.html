@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Duel de mots</title><link rel="stylesheet" href="style.css">
+<style>
+main{display:flex;flex-direction:column;height:100vh;height:var(--h,100dvh)}
+.zone{flex:1;min-height:0;background:linear-gradient(#1d5c7a,#0f3a4e);border-bottom:6px solid #ff8c1a}
+.mot{position:absolute;top:0;left:0;background:#fff8e7;color:#14342b;font-weight:700;padding:6px 14px;border-radius:20px;white-space:nowrap}
+.mot.ok{background:#5fd38d}.mot.rate{background:#ff9a8d}
+input{width:100%;margin-top:10px;padding:12px;font-size:18px;border-radius:12px;border:3px solid #ffc145;background:#fff;color:#14342b}
+input.non{border-color:#ff5a4d}
+.ecran{overflow:auto;justify-content:safe center}
+.choix{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#revoir{margin:0;padding:0;list-style:none}
+</style></head>
+<body><main>
+<div class="barre"><a href="index.html">← Jeux</a><span id="vies" aria-label="Vies">❤️❤️❤️</span><span>Niveau <b id="niveau">1</b></span><span>⭐ <b id="score">0</b></span></div>
+<div class="zone" id="zone"><div class="ecran" id="ecran"><h2 id="titre">Duel de mots</h2>
+<p id="texte">Tape la traduction et valide avec Entrée avant que le mot touche le sol. Les accents ne comptent pas.</p>
+<ul id="revoir"></ul>
+<div class="choix"><button data-sens="en">Anglais → français</button><button data-sens="fr">Français → anglais</button></div></div></div>
+<input id="saisie" aria-label="Ta traduction" placeholder="Ta traduction…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" disabled>
+</main>
+<script>
+// [anglais, français] ; séparer les réponses acceptées par une barre oblique.
+const MOTS = [
+  ['dog','chien'],['cat','chat'],['bird','oiseau'],['fish','poisson'],['goat','chèvre'],['cow','vache'],['monkey','singe'],
+  ['mother','mère'],['father','père'],['brother','frère'],['sister','sœur'],['friend','ami/amie'],['child','enfant'],
+  ['book','livre'],['pen','stylo'],['teacher','professeur/enseignant/enseignante/maître/maîtresse'],['school','école'],['pencil','crayon'],['ruler','règle'],
+  ['water','eau'],['bread','pain'],['rice','riz'],['egg','œuf'],['milk','lait'],['apple','pomme'],['chicken','poulet'],
+  ['red','rouge'],['blue','bleu'],['green','vert'],['yellow','jaune'],['black','noir'],['white','blanc'],
+  ['house','maison'],['door','porte'],['window','fenêtre'],['bed','lit'],['chair','chaise'],['kitchen','cuisine'],
+  ['to eat','manger'],['to sleep','dormir'],['to run','courir'],['to read','lire'],['to write','écrire'],['to play','jouer'],['to sing','chanter'],
+  ['sun','soleil'],['rain','pluie'],['tree','arbre'],['hand','main'],['head','tête'],['day','jour/journée'],['night','nuit'],['car','voiture'],
+  ['big','grand/gros'],['small/little','petit'],['happy','heureux/content'],['new','nouveau/neuf'],['market','marché'],['street','rue'],
+];
+const $ = id => document.getElementById(id);
+const hasard = n => Math.floor(Math.random() * n);
+let actifs = [], paquet = [], rates = [], sens, score, vies, enJeu = false, dernier, prochain;
+
+// Minuscules, sans accents, sans article ni « to ».
+const simple = s => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[’']/g, "'").trim().replace(/\s+/g, ' ').replace(/^(l'|(le|la|les|un|une|the|a|an|to) )/, '');
+const niveau = () => 1 + Math.floor(score / 8);
+
+function demarrer(s) {
+  actifs.forEach(m => m.el.remove());
+  sens = s; actifs = []; paquet = []; rates = []; score = 0; vies = 3; prochain = 0; dernier = undefined; enJeu = true;
+  $('ecran').hidden = true; $('saisie').disabled = false; $('saisie').value = ''; $('saisie').focus();
+  afficher(); requestAnimationFrame(boucle);
+}
+
+function afficher() {
+  $('score').textContent = score; $('niveau').textContent = niveau();
+  $('vies').textContent = '❤️'.repeat(vies) + '🖤'.repeat(3 - vies);
+}
+
+function lancer() {
+  if (!paquet.length) {
+    paquet = MOTS.filter(p => !actifs.some(m => m.paire === p));
+    for (let i = paquet.length - 1; i > 0; i--) { const j = hasard(i + 1); [paquet[i], paquet[j]] = [paquet[j], paquet[i]]; }
+  }
+  const paire = paquet.pop(), [q, r] = sens === 'en' ? paire : [paire[1], paire[0]];
+  const el = document.createElement('div');
+  el.className = 'mot'; el.textContent = q.split('/')[0];
+  $('zone').append(el);
+  actifs.push({paire, el, y: 0, x: Math.random(), reponses: r.split('/')});
+}
+
+function placer(m) {
+  const z = $('zone');
+  m.el.style.transform = `translate(${m.x * (z.clientWidth - m.el.offsetWidth)}px,${m.y * (z.clientHeight - m.el.offsetHeight)}px)`;
+}
+
+function retirer(m, classe) {
+  actifs = actifs.filter(a => a !== m);
+  m.el.classList.add(classe); m.el.textContent += ' = ' + m.reponses[0];
+  placer(m);
+  setTimeout(() => m.el.remove(), classe === 'ok' ? 500 : 1500);
+}
+
+function boucle(t) {
+  if (!enJeu) return;
+  // Plafonné : revenir sur l'onglet ne fait pas tomber tous les mots d'un coup.
+  const dt = Math.min(0.1, (t - (dernier ?? t)) / 1000); dernier = t;
+  const n = niveau();
+  if ((prochain -= dt) <= 0 || !actifs.length) { lancer(); prochain = Math.max(1.6, 4.2 - n * 0.35); }
+  for (const m of [...actifs]) {
+    m.y = Math.min(1, m.y + dt / Math.max(5, 13 - n)); placer(m);
+    if (m.y >= 1) { vies--; rates.push(m.paire); retirer(m, 'rate'); afficher(); if (!vies) return fin(); }
+  }
+  requestAnimationFrame(boucle);
+}
+
+function fin() {
+  enJeu = false; $('saisie').disabled = true;
+  let record = 0;
+  try { record = +localStorage.getItem('mots-record-' + sens) || 0; if (score > record) localStorage.setItem('mots-record-' + sens, score); } catch {}
+  $('titre').textContent = 'Partie terminée';
+  $('texte').textContent = `Score : ${score}. ${score > record ? 'Nouveau record !' : 'Record : ' + record + '.'} Mots à revoir :`;
+  $('revoir').replaceChildren(...rates.map(p => { const li = document.createElement('li'); li.textContent = p.map(s => s.split('/')[0]).join(' = '); return li; }));
+  $('zone').append($('ecran')); $('ecran').hidden = false;
+}
+
+$('saisie').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing || !enJeu) return;
+  const s = simple($('saisie').value); if (!s) return;
+  // Si deux mots conviennent, on prend le plus bas.
+  const m = actifs.filter(a => a.reponses.some(r => simple(r) === s)).sort((a, b) => b.y - a.y)[0];
+  $('saisie').classList.toggle('non', !m);
+  if (m) { score++; retirer(m, 'ok'); afficher(); }
+  $('saisie').value = '';
+});
+$('saisie').addEventListener('input', () => $('saisie').classList.remove('non'));
+document.querySelectorAll('[data-sens]').forEach(b => b.onclick = () => demarrer(b.dataset.sens));
+// Le clavier du téléphone réduit la zone visible.
+const vv = window.visualViewport;
+if (vv) { const f = () => { document.documentElement.style.setProperty('--h', vv.height + 'px'); scrollTo(0, 0); }; vv.addEventListener('resize', f); f(); }
+</script></body></html>
